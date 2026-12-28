@@ -227,3 +227,54 @@ def test_error_logging(caplog):
 
     assert "Test API failure." in caplog.text
     assert "ERROR" in caplog.text
+
+# ==========================================
+# DISPLAY RESULTS SAFETY TESTS
+# ==========================================
+
+from llm_judge import display_results
+
+
+def test_display_results_rejects_invalid_input(capsys):
+
+    display_results(None)
+
+    captured = capsys.readouterr()
+
+    assert "Invalid evaluation result." in captured.out
+
+
+def test_display_results_rejects_empty_result(capsys):
+
+    display_results({})
+
+    captured = capsys.readouterr()
+
+    assert "No evaluation results available." in captured.out
+
+def test_display_results_rejects_incomplete_result(capsys):
+
+    result = {
+        "verdict": "PASS"
+    }
+
+    display_results(result)
+
+    captured = capsys.readouterr()
+
+    assert "Invalid evaluation result:" in captured.out
+    assert "Scores must be a dictionary." in captured.out
+
+
+def test_display_results_rejects_inconsistent_verdict(capsys):
+
+    result = make_valid_result()
+
+    result["verdict"] = "FAIL"
+
+    display_results(result)
+
+    captured = capsys.readouterr()
+
+    assert "Invalid evaluation result:" in captured.out
+    assert "Verdict inconsistency:" in captured.out

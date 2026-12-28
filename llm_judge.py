@@ -952,21 +952,23 @@ def evaluate_with_claude(report, evidence):
 
 
 
-    except anthropic.RateLimitError as error:
+    except anthropic.RateLimitError:
 
         logger.error(
-            "API rate limit exceeded: %s",
-            error
+            "Anthropic API rate limit exceeded. "
+            "Maximum retry attempts reached."
         )
+
         return None
 
 
-    except anthropic.APIConnectionError as error:
+    except anthropic.APIConnectionError:
 
         logger.error(
-            "Could not connect to Anthropic: %s",
-            error
+            "Could not connect to Anthropic. "
+            "Connection retry attempts exhausted."
         )
+
         return None
 
 
@@ -974,19 +976,21 @@ def evaluate_with_claude(report, evidence):
 
         logger.error(
             "Anthropic API error | HTTP status: %s | "
-            "Request ID: %s | Details: %s",
+            "Request ID: %s",
             error.status_code,
-            error.request_id,
-            error
+            error.request_id
         )
+
         return None
 
 
-    except anthropic.APIError as error:
+    except anthropic.APIError:
 
-        logger.exception(
-            "Unexpected Anthropic API error."
+        logger.error(
+            "Unexpected Anthropic API error. "
+            "No additional exception details logged."
         )
+
         return None
 
 
@@ -1006,10 +1010,12 @@ def evaluate_with_claude(report, evidence):
 
     # DEBUGGING INFORMATION
 
-    print("\n===== DEBUG INFORMATION =====")
-
-    print("Stop reason:", response.stop_reason)
-    print("Response length:", len(response_text))
+    logger.info(
+        "Claude response received | Stop reason: %s | "
+        "Response length: %s characters",
+        response.stop_reason,
+        len(response_text)
+    )
 
     if response.stop_reason == "max_tokens":
         raise RuntimeError(
@@ -1023,8 +1029,6 @@ def evaluate_with_claude(report, evidence):
             f"Stop reason: {response.stop_reason}"
         )
     
-    print("\n===== RAW CLAUDE RESPONSE =====")
-    print(response_text)
 
     # Attempt JSON parsing
 
@@ -1078,6 +1082,20 @@ def calculate_api_cost(input_tokens, output_tokens):
 # ==========================================
 
 def display_results(result):
+
+    if not isinstance(result, dict):
+        print("Invalid evaluation result.")
+        return
+
+    if not result:
+        print("No evaluation results available.")
+        return   
+    try:
+        result = validate_evaluation_result(result)
+
+    except ValueError as error:
+        print(f"Invalid evaluation result: {error}")
+        return 
 
     print("\n===== CLAUDE AI EVALUATION =====")
 

@@ -40,6 +40,7 @@ def test_rate_limit_error_is_handled_and_logged(caplog):
 
     assert result is None
     assert "API rate limit exceeded" in caplog.text
+    assert "Simulated API rate limit" not in caplog.text
 
 def test_connection_error_is_handled_and_logged(caplog):
 
@@ -66,6 +67,7 @@ def test_connection_error_is_handled_and_logged(caplog):
 
     assert result is None
     assert "Could not connect to Anthropic" in caplog.text
+    assert "Connection error." not in caplog.text
 
 def test_server_error_is_handled_and_logged(caplog):
 
@@ -101,6 +103,7 @@ def test_server_error_is_handled_and_logged(caplog):
     assert result is None
     assert "HTTP status: 500" in caplog.text
     assert "test-server-error-123" in caplog.text
+    assert "Simulated internal server error" not in caplog.text
 
 def test_client_error_is_not_retried(caplog):
 
@@ -168,3 +171,34 @@ def test_timeout_error_is_handled_and_logged(caplog):
 
     assert result is None
     assert "Could not connect to Anthropic" in caplog.text
+
+def test_general_api_error_is_handled_and_logged(caplog):
+
+    request = httpx.Request(
+        "POST",
+        "https://api.anthropic.com/v1/messages"
+    )
+
+    api_error = anthropic.APIError(
+        message="Simulated unexpected API error",
+        request=request,
+        body={"error": "simulated_api_error"}
+    )
+
+    with patch(
+        "llm_judge.client.messages.create",
+        side_effect=api_error
+    ), patch("llm_judge.time.sleep"):
+
+        with caplog.at_level(logging.ERROR, logger="llm_judge"):
+
+            result = evaluate_with_claude(
+                report="Test security report",
+                evidence={"test": True}
+            )
+
+    assert result is None
+
+    assert "Unexpected Anthropic API error" in caplog.text
+
+    assert "Simulated unexpected API error" not in caplog.text
