@@ -289,3 +289,184 @@ def test_critical_score_forces_failure():
         validate_evaluation_result(result)
 
   
+# ==========================================
+# LOGIN RATE INPUT VALIDATION TESTS
+# ==========================================
+
+def test_login_rate_accepts_valid_integers():
+
+    result = main.calculate_failed_login_rate(10, 5)
+
+    assert result["failed_attempts"] == 10
+    assert result["time_period_minutes"] == 5
+    assert result["attempts_per_minute"] == 2.0
+
+
+def test_login_rate_rejects_boolean_attempts():
+
+    with pytest.raises(TypeError):
+        main.calculate_failed_login_rate(True, 5)
+
+
+def test_login_rate_rejects_boolean_minutes():
+
+    with pytest.raises(TypeError):
+        main.calculate_failed_login_rate(10, False)
+
+
+def test_login_rate_rejects_float_attempts():
+
+    with pytest.raises(TypeError):
+        main.calculate_failed_login_rate(10.5, 5)
+
+
+def test_login_rate_rejects_string_attempts():
+
+    with pytest.raises(TypeError):
+        main.calculate_failed_login_rate("10", 5)
+
+
+def test_login_rate_rejects_zero_minutes():
+
+    with pytest.raises(ValueError):
+        main.calculate_failed_login_rate(10, 0)
+
+
+# ==========================================
+# IP ADDRESS INPUT VALIDATION TESTS
+# ==========================================
+
+def test_ip_rejects_integer_input():
+
+    with pytest.raises(TypeError):
+        main.check_ip_address(12345)
+
+
+def test_ip_rejects_none_input():
+
+    with pytest.raises(TypeError):
+        main.check_ip_address(None)
+
+
+def test_ip_rejects_empty_input():
+
+    with pytest.raises(ValueError):
+        main.check_ip_address("")
+
+
+def test_ip_rejects_whitespace_only_input():
+
+    with pytest.raises(ValueError):
+        main.check_ip_address("   ")
+
+
+def test_ip_accepts_whitespace_around_valid_address():
+
+    result = main.check_ip_address(" 8.8.8.8 ")
+
+    assert result["source_ip"] == "8.8.8.8"
+    assert result["ip_version"] == 4
+
+
+# ==========================================
+# LOGIN RISK INPUT VALIDATION TESTS
+# ==========================================
+
+def test_risk_rejects_boolean_failed_attempts():
+
+    with pytest.raises(TypeError):
+        main.assess_login_risk(True, False, "Enabled")
+
+
+def test_risk_rejects_float_failed_attempts():
+
+    with pytest.raises(TypeError):
+        main.assess_login_risk(10.5, False, "Enabled")
+
+
+def test_risk_rejects_string_successful_login():
+
+    with pytest.raises(TypeError):
+        main.assess_login_risk(10, "yes", "Enabled")
+
+
+def test_risk_rejects_integer_successful_login():
+
+    with pytest.raises(TypeError):
+        main.assess_login_risk(10, 1, "Enabled")
+
+
+def test_risk_rejects_non_string_mfa_status():
+
+    with pytest.raises(TypeError):
+        main.assess_login_risk(10, True, 123)
+
+
+def test_risk_accepts_unknown_mfa_status():
+
+    result = main.assess_login_risk(10, False, "Unknown")
+
+    assert result["mfa_status"] == "Unknown"
+    assert result["risk_level"] == "Medium"
+
+
+# ==========================================
+# CISA CVE INPUT VALIDATION TESTS
+# ==========================================
+
+def test_cisa_rejects_none_input(monkeypatch):
+
+    def unexpected_lookup():
+        raise AssertionError("CISA lookup should not run.")
+
+    monkeypatch.setattr(main, "fetch_kev_catalog", unexpected_lookup)
+
+    with pytest.raises(TypeError):
+        main.check_cisa_kev(None)
+
+
+def test_cisa_rejects_integer_input(monkeypatch):
+
+    def unexpected_lookup():
+        raise AssertionError("CISA lookup should not run.")
+
+    monkeypatch.setattr(main, "fetch_kev_catalog", unexpected_lookup)
+
+    with pytest.raises(TypeError):
+        main.check_cisa_kev(202144228)
+
+
+def test_cisa_rejects_empty_input(monkeypatch):
+
+    def unexpected_lookup():
+        raise AssertionError("CISA lookup should not run.")
+
+    monkeypatch.setattr(main, "fetch_kev_catalog", unexpected_lookup)
+
+    with pytest.raises(ValueError):
+        main.check_cisa_kev("")
+
+
+def test_cisa_rejects_invalid_format(monkeypatch):
+
+    def unexpected_lookup():
+        raise AssertionError("CISA lookup should not run.")
+
+    monkeypatch.setattr(main, "fetch_kev_catalog", unexpected_lookup)
+
+    with pytest.raises(ValueError):
+        main.check_cisa_kev("INVALID-CVE")
+
+
+def test_cisa_normalizes_lowercase_cve(monkeypatch):
+
+    monkeypatch.setattr(
+        main,
+        "fetch_kev_catalog",
+        lambda: {"vulnerabilities": []}
+    )
+
+    result = main.check_cisa_kev("cve-2021-44228")
+
+    assert result["cve_id"] == "CVE-2021-44228"
+    assert result["found_in_kev"] is False

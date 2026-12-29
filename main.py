@@ -30,11 +30,20 @@ client = anthropic.Anthropic(api_key=api_key)
 # 2. TOOL 1: CALCULATE LOGIN RATE
 # ==================================================
 
+
 def calculate_failed_login_rate(
     attempts: int,
     minutes: int
 ) -> dict:
 
+    # Validate input types.
+    if isinstance(attempts, bool) or not isinstance(attempts, int):
+        raise TypeError("Attempts must be an integer.")
+
+    if isinstance(minutes, bool) or not isinstance(minutes, int):
+        raise TypeError("Minutes must be an integer.")
+
+    # Validate input ranges.
     if attempts < 0:
         raise ValueError("Attempts cannot be negative.")
 
@@ -50,13 +59,30 @@ def calculate_failed_login_rate(
     }
 
 
+
 # ==================================================
 # 3. TOOL 2: CHECK IP ADDRESS
 # ==================================================
 
+
 def check_ip_address(source_ip: str) -> dict:
 
-    ip = ipaddress.ip_address(source_ip)
+    # Validate input type.
+    if not isinstance(source_ip, str):
+        raise TypeError("IP address must be provided as text.")
+
+    # Remove accidental whitespace.
+    source_ip = source_ip.strip()
+
+    # Reject empty input.
+    if not source_ip:
+        raise ValueError("IP address cannot be empty.")
+
+    # Validate IP address format.
+    try:
+        ip = ipaddress.ip_address(source_ip)
+    except ValueError:
+        raise ValueError("Invalid IP address format.")
 
     documentation_ranges = [
         ipaddress.ip_network("192.0.2.0/24"),
@@ -76,6 +102,7 @@ def check_ip_address(source_ip: str) -> dict:
         "is_private": ip.is_private,
         "is_loopback": ip.is_loopback
     }
+
 
 
 # ==================================================
@@ -111,12 +138,24 @@ def fetch_kev_catalog():
     return catalog
 
 
+
 def check_cisa_kev(cve_id: str) -> dict:
 
-    cve_id = cve_id.upper().strip()
+    # Validate input type.
+    if not isinstance(cve_id, str):
+        raise TypeError("CVE identifier must be text.")
 
+    # Normalize input.
+    cve_id = cve_id.strip().upper()
+
+    # Reject empty input.
+    if not cve_id:
+        raise ValueError("CVE identifier cannot be empty.")
+
+    # Validate CVE identifier format.
     if not re.fullmatch(r"CVE-\d{4}-\d{4,}", cve_id):
         raise ValueError("Invalid CVE identifier format.")
+
 
     catalog = fetch_kev_catalog()
 
@@ -162,20 +201,32 @@ def check_cisa_kev(cve_id: str) -> dict:
 # 5. TOOL 3: ASSESS LOGIN RISK
 # ==================================================
 
+
 def assess_login_risk(
     failed_attempts: int,
     successful_login: bool,
     mfa_status: str
 ) -> dict:
 
+    # Validate failed attempt count.
+    if isinstance(failed_attempts, bool) or not isinstance(failed_attempts, int):
+        raise TypeError("Failed attempts must be an integer.")
+
     if failed_attempts < 0:
         raise ValueError("Failed attempts cannot be negative.")
+
+    # Validate successful login status.
+    if not isinstance(successful_login, bool):
+        raise TypeError("Successful login must be a Boolean.")
+
+    # Validate MFA status.
+    if not isinstance(mfa_status, str):
+        raise TypeError("MFA status must be text.")
 
     if mfa_status not in ["Enabled", "Disabled", "Unknown"]:
         raise ValueError("Invalid MFA status.")
 
-    # Apply predefined demonstration rules
-
+    # Apply predefined demonstration rules.
     if successful_login and failed_attempts >= 10:
         risk = "High"
 
@@ -202,6 +253,7 @@ def assess_login_risk(
             "of account compromise."
         )
     }
+
 
 
 # ==================================================
@@ -306,6 +358,44 @@ tool_functions = {
     "check_cisa_kev": check_cisa_kev
 }
 
+
+def execute_tool(tool_name, tool_input):
+
+    # Check whether the requested tool exists.
+    function = tool_functions.get(tool_name)
+
+    if function is None:
+        return {
+            "error": "Unknown tool requested."
+        }, True
+
+    # Validate the argument structure.
+    if not isinstance(tool_input, dict):
+        return {
+            "error": "Tool arguments must be a dictionary."
+        }, True
+
+    # Execute the requested Python function.
+    try:
+        result = function(**tool_input)
+
+        return result, False
+
+    except (ValueError, TypeError):
+        return {
+            "error": "Invalid tool arguments. Check the required inputs."
+        }, True
+
+    except Exception as error:
+        print(
+            f"Tool execution failed: {type(error).__name__}"
+        )
+
+        return {
+            "error": "Tool execution failed unexpectedly."
+        }, True
+
+
 def main():
     # ==================================================
     # 8. SECURITY EVENT
@@ -388,40 +478,20 @@ def main():
 
         tool_results = []
 
+        
         # Process every tool request in Claude's response
         for block in response.content:
 
             if block.type != "tool_use":
                 continue
 
-            print("\nClaude requested:", block.name)
-            print("Arguments:", block.input)
+            
+            result, is_error = execute_tool(
+                block.name,
+                block.input
+            )
 
-            function = tool_functions.get(block.name)
 
-            if function is None:
-
-                result = {
-                    "error": "Unknown tool requested."
-                }
-
-                is_error = True
-
-            else:
-
-                try:
-                    result = function(**block.input)
-                    is_error = False
-
-                except (ValueError, TypeError) as error:
-
-                    result = {
-                        "error": str(error)
-                    }
-
-                    is_error = True
-
-            print("Python result:", result)
 
             # Prepare tool result for Claude
             tool_results.append({
