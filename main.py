@@ -505,7 +505,10 @@ def main():
     # ==================================================
 
     max_iterations = 8
+    max_tool_calls = 12
+
     iteration = 0
+    total_tool_calls = 0
 
     while response.stop_reason == "tool_use":
 
@@ -523,14 +526,27 @@ def main():
         })
 
         tool_results = []
+        tool_limit_reached = False
 
-        
         # Process every tool request in Claude's response
         for block in response.content:
 
             if block.type != "tool_use":
                 continue
+            
+            # Enforce maximum tool-call limit.
+            if total_tool_calls >= max_tool_calls:
+                tool_limit_reached = True
 
+                tool_results.append({
+                    "type": "tool_result",
+                    "tool_use_id": block.id,
+                    "content": "Maximum tool-call limit reached. No further tools can be executed.",
+                    "is_error": True
+                })
+                continue
+
+            total_tool_calls += 1   
             
             result, is_error = execute_tool(
                 block.name,
@@ -547,11 +563,15 @@ def main():
                 "is_error": is_error
             })
 
-        # Return all tool results to Claude
+        # Preserve all tool results in conversation history.
         messages.append({
             "role": "user",
             "content": tool_results
         })
+
+        if tool_limit_reached:
+            print("\nMaximum tool-call limit reached. Stopping agent investigation.")
+            break
 
         # Ask Claude to continue its investigation
         response = client.messages.create(
