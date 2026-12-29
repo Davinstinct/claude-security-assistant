@@ -359,6 +359,37 @@ tool_functions = {
 }
 
 
+# ==========================================
+# TOOL AUTHORIZATION POLICY
+# ==========================================
+
+TOOL_AUTHORIZATION = {
+    "calculate_failed_login_rate": {
+        "allowed": True,
+        "requires_confirmation": False,
+        "description": "Calculate login statistics."
+    },
+
+    "check_ip_address": {
+        "allowed": True,
+        "requires_confirmation": False,
+        "description": "Analyze IP address information."
+    },
+
+    "assess_login_risk": {
+        "allowed": True,
+        "requires_confirmation": False,
+        "description": "Perform preliminary login risk assessment."
+    },
+
+    "check_cisa_kev": {
+        "allowed": True,
+        "requires_confirmation": False,
+        "description": "Retrieve CISA vulnerability information."
+    }
+}
+
+
 def execute_tool(tool_name, tool_input):
 
     # Check whether the requested tool exists.
@@ -368,6 +399,21 @@ def execute_tool(tool_name, tool_input):
         return {
             "error": "Unknown tool requested."
         }, True
+
+    # Check the authorization policy.
+    authorization = TOOL_AUTHORIZATION.get(tool_name)
+
+    if authorization is None or not authorization.get("allowed", False):
+        return {
+            "error": "Tool execution is not authorized."
+        }, True
+
+    # Reject tools requiring confirmation until approval is implemented.
+    if authorization.get("requires_confirmation", False):
+        return {
+            "error": "This tool requires human confirmation."
+        }, True
+
 
     # Validate the argument structure.
     if not isinstance(tool_input, dict):

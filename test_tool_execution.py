@@ -36,6 +36,15 @@ def test_valid_tool_executes_successfully(monkeypatch):
         lambda value: {"received": value}
     )
 
+    monkeypatch.setitem(
+    main.TOOL_AUTHORIZATION,
+    "test_tool",
+    {
+        "allowed": True,
+        "requires_confirmation": False
+    }
+)
+
     result, is_error = main.execute_tool(
         "test_tool",
         {"value": "security"}
@@ -55,6 +64,15 @@ def test_invalid_tool_arguments_are_handled(monkeypatch):
         "test_tool",
         failing_tool
     )
+
+    monkeypatch.setitem(
+    main.TOOL_AUTHORIZATION,
+    "test_tool",
+    {
+        "allowed": True,
+        "requires_confirmation": False
+    }
+)
 
     result, is_error = main.execute_tool(
         "test_tool",
@@ -77,6 +95,15 @@ def test_unexpected_tool_error_is_handled(monkeypatch):
         failing_tool
     )
 
+    monkeypatch.setitem(
+    main.TOOL_AUTHORIZATION,
+    "test_tool",
+    {
+        "allowed": True,
+        "requires_confirmation": False
+    }
+)
+
     result, is_error = main.execute_tool(
         "test_tool",
         {}
@@ -84,3 +111,69 @@ def test_unexpected_tool_error_is_handled(monkeypatch):
 
     assert is_error is True
     assert result["error"] == "Tool execution failed unexpectedly."
+
+
+# ==========================================
+# TOOL AUTHORIZATION TESTS
+# ==========================================
+
+def test_unauthorized_tool_is_rejected(monkeypatch):
+
+    monkeypatch.setitem(
+        main.TOOL_AUTHORIZATION,
+        "test_tool",
+        {
+            "allowed": False,
+            "requires_confirmation": False
+        }
+    )
+
+    monkeypatch.setitem(
+        main.tool_functions,
+        "test_tool",
+        lambda: {"status": "executed"}
+    )
+
+    result, is_error = main.execute_tool("test_tool", {})
+
+    assert is_error is True
+    assert result["error"] == "Tool execution is not authorized."
+
+
+def test_tool_requiring_confirmation_is_rejected(monkeypatch):
+
+    monkeypatch.setitem(
+        main.TOOL_AUTHORIZATION,
+        "test_tool",
+        {
+            "allowed": True,
+            "requires_confirmation": True
+        }
+    )
+
+    monkeypatch.setitem(
+        main.tool_functions,
+        "test_tool",
+        lambda: {"status": "executed"}
+    )
+
+    result, is_error = main.execute_tool("test_tool", {})
+
+    assert is_error is True
+    assert result["error"] == "This tool requires human confirmation."
+
+
+def test_missing_authorization_policy_is_rejected(monkeypatch):
+
+    monkeypatch.setitem(
+        main.tool_functions,
+        "test_tool",
+        lambda: {"status": "executed"}
+    )
+
+    main.TOOL_AUTHORIZATION.pop("test_tool", None)
+
+    result, is_error = main.execute_tool("test_tool", {})
+
+    assert is_error is True
+    assert result["error"] == "Tool execution is not authorized."
