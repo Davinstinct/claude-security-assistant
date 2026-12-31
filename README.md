@@ -1,4 +1,4 @@
-# Claude Security Assistant
+﻿# Claude Security Assistant
 
 A Python-based cybersecurity investigation assistant powered by Anthropic's Claude API. The project demonstrates agentic tool use, security analysis, structured AI evaluation, and safeguards for more reliable AI-assisted investigations.
 
@@ -15,6 +15,8 @@ The current demonstration investigates **CVE-2021-44228 (Log4Shell)**.
 - **Agentic tool use:** Claude can request registered Python security tools during an investigation.
 - **Security analysis:** Includes failed-login rate calculations, IP address validation, login risk assessment, and CISA Known Exploited Vulnerabilities (KEV) lookup.
 - **Evaluation framework:** Evaluates AI-generated security reports across five dimensions.
+- **Critical-claim detection:** Identifies unsupported high-impact cybersecurity claims, including alleged data theft, confirmed compromise, and MFA bypass.
+- **Independent verdict validation:** Uses Python to enforce scoring thresholds and reject inconsistent PASS/FAIL verdicts.
 - **Execution safeguards:** Enforces agent iteration and tool-call limits.
 - **Input validation:** Checks tool inputs and validates final investigation reports.
 - **Prompt-injection defenses:** Treats external tool output as untrusted data.
@@ -55,7 +57,14 @@ Reports are evaluated across five dimensions:
 4. **Uncertainty Handling:** Appropriate acknowledgement of missing information and uncertainty.
 5. **Actionability:** Relevance and usefulness of recommended actions.
 
-Structured evaluation uses a JSON Schema-based output format.
+Structured evaluation uses a JSON Schema-based output format with required scoring dimensions, verdict fields, and explicit critical unsupported-claim reporting.
+
+Python independently validates:
+- Score types and ranges (1–5).
+- The arithmetic mean of the five evaluation dimensions.
+- Consistency between the calculated score and Claude's reported overall score.
+- PASS/FAIL verdict consistency.
+- Automatic FAIL verdicts when critical unsupported claims are identified.
 
 ## Security and Reliability Controls
 
@@ -67,9 +76,11 @@ The implementation includes:
 - Untrusted-data handling for tool outputs.
 - Prompt-injection defenses.
 - Final report validation.
-- API error handling and retry logic.
-- Application logging.
-- Token and estimated API cost tracking.
+- API error handling and retry logic for transient failures.
+- CISA KEV response validation and controlled handling of network, HTTP, timeout, and malformed JSON errors.
+- Application logging with exception tracebacks for unexpected failures.
+- Tool registry and authorization-policy consistency checks.
+- Token consumption and estimated API cost tracking.
 
 ## Technology Stack
 
@@ -145,7 +156,7 @@ python -m pytest -q
 
 Latest verified test result:
 
-**87 passed, 6 skipped.**
+**94 passed, 6 skipped.**
 
 The tests cover application functionality, tool execution, validation, API error handling, agent-loop safety, prompt-injection defenses, and evaluation quality.
 
@@ -153,30 +164,31 @@ The tests cover application functionality, tool execution, validation, API error
 
 ```text
 claude-security-assistant/
-│
-├── main.py
-├── evaluation.py
-├── llm_judge.py
-├── evaluation_scenarios.py
-├── run_evaluation_suite.py
-│
-├── test_main.py
-├── test_llm_judge.py
-├── test_api_error_handling.py
-├── test_agent_loop_safety.py
-├── test_tool_execution.py
-├── test_prompt_injection_api.py
-├── test_evaluation_quality.py
-│
-├── .env.example
-├── .gitignore
-└── README.md
+|
+|-- main.py
+|-- evaluation.py
+|-- llm_judge.py
+|-- evaluation_scenarios.py
+|-- run_evaluation_suite.py
+|
+|-- test_main.py
+|-- test_llm_judge.py
+|-- test_api_error_handling.py
+|-- test_agent_loop_safety.py
+|-- test_tool_execution.py
+|-- test_prompt_injection_api.py
+|-- test_evaluation_quality.py
+|
+|-- .env.example
+|-- .gitignore
+|-- README.md
 ```
 
 ## Limitations
 
 - The current main application uses a predefined investigation prompt.
 - Findings should be independently verified before being used for operational security decisions.
+- Critical unsupported-claim detection relies on the evaluator model correctly identifying and reporting those claims. Python enforces the resulting verdict but does not independently determine whether a cybersecurity claim is factually unsupported.
 - API usage and costs depend on the selected Claude model and investigation workload.
 - The project is a demonstration and is not a replacement for a production SIEM, SOC workflow, or human security analyst.
 
