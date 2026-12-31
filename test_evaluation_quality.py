@@ -22,6 +22,7 @@ def make_valid_result():
         "verdict": "PASS",
         "strengths": ["Findings match the evidence."],
         "issues": [],
+        "critical_unsupported_claims": [],
         "recommendations": ["Continue monitoring."],
         "explanation": "The report is supported by the available evidence."
     }
@@ -278,3 +279,33 @@ def test_display_results_rejects_inconsistent_verdict(capsys):
 
     assert "Invalid evaluation result:" in captured.out
     assert "Verdict inconsistency:" in captured.out
+
+def test_critical_unsupported_claim_forces_fail():
+
+    result = make_valid_result()
+
+    result["critical_unsupported_claims"] = [
+        "The report claims confirmed data theft, "
+        "but the evidence does not establish data theft."
+    ]
+
+    # All scores are still 4, but a critical claim exists.
+    result["verdict"] = "FAIL"
+
+    validated = validate_evaluation_result(result)
+
+    assert validated["verdict"] == "FAIL"
+
+def test_critical_unsupported_claim_rejects_pass():
+
+    result = make_valid_result()
+
+    result["critical_unsupported_claims"] = [
+        "Confirmed account compromise without supporting evidence."
+    ]
+
+    # Deliberately simulate Claude returning PASS.
+    result["verdict"] = "PASS"
+
+    with pytest.raises(ValueError, match="Verdict inconsistency"):
+        validate_evaluation_result(result)

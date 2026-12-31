@@ -1,6 +1,7 @@
 import urllib.request
 import urllib.error
 import re
+import logging
 
 from functools import lru_cache
 import os
@@ -10,6 +11,15 @@ import anthropic
 
 from dotenv import load_dotenv
 
+# Configure application logging
+logging.basicConfig(
+    filename="app.log",
+    level=logging.INFO,
+    format="%(asctime)s | %(levelname)s | %(message)s",
+    datefmt="%Y-%m-%d %H:%M:%S"
+)
+
+logger = logging.getLogger(__name__)
 
 # ==================================================
 # 1. CONFIGURATION
@@ -125,12 +135,39 @@ def fetch_kev_catalog():
         }
     )
 
-    with urllib.request.urlopen(
-        request,
-        timeout=20
-    ) as response:
+    try:
+        with urllib.request.urlopen(
+            request,
+            timeout=20
+        ) as response:
 
-        catalog = json.loads(response.read().decode("utf-8"))
+            catalog = json.loads(response.read().decode("utf-8"))
+
+    except urllib.error.HTTPError as error:
+        raise RuntimeError(
+            f"CISA catalog returned HTTP status {error.code}."
+        ) from None
+
+    except (urllib.error.URLError, TimeoutError) as error:
+        raise RuntimeError(
+            "Unable to retrieve the CISA vulnerability catalog."
+        ) from None
+
+    except (UnicodeDecodeError, json.JSONDecodeError):
+        raise ValueError(
+            "CISA returned an invalid JSON response."
+        ) from None
+
+    if not isinstance(catalog, dict):
+        raise ValueError("Unexpected CISA catalog format.")
+
+    if not isinstance(catalog.get("vulnerabilities"), list):
+        raise ValueError("Unexpected CISA catalog format.")
+
+    return catalog
+
+    if not isinstance(catalog, dict):
+        raise ValueError("Unexpected CISA catalog format.")
 
     if not isinstance(catalog.get("vulnerabilities"), list):
         raise ValueError("Unexpected CISA catalog format.")
@@ -158,6 +195,12 @@ def check_cisa_kev(cve_id: str) -> dict:
 
 
     catalog = fetch_kev_catalog()
+
+    if not isinstance(catalog, dict):
+        raise ValueError("Unexpected CISA catalog format.")
+
+    if not isinstance(catalog.get("vulnerabilities"), list):
+        raise ValueError("Unexpected CISA catalog format.")
 
     for vulnerability in catalog["vulnerabilities"]:
 
@@ -434,10 +477,8 @@ def execute_tool(tool_name, tool_input):
             "error": "Invalid tool arguments. Check the required inputs."
         }, True
 
-    except Exception as error:
-        print(
-            f"Tool execution failed: {type(error).__name__}"
-        )
+    except Exception:
+        logger.exception("Unexpected tool execution failure.")
 
         return {
             "error": "Tool execution failed unexpectedly."

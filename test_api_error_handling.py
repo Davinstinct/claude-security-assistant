@@ -202,3 +202,70 @@ def test_general_api_error_is_handled_and_logged(caplog):
     assert "Unexpected Anthropic API error" in caplog.text
 
     assert "Simulated unexpected API error" not in caplog.text
+
+def test_cisa_timeout_is_handled():
+
+    import main
+    from unittest.mock import patch
+
+    with patch(
+        "main.urllib.request.urlopen",
+        side_effect=TimeoutError("Simulated timeout")
+    ):
+
+        with pytest.raises(
+            RuntimeError,
+            match="Unable to retrieve the CISA vulnerability catalog."
+        ):
+            main.fetch_kev_catalog()
+
+def test_cisa_http_error_is_handled():
+
+    import main
+    from unittest.mock import patch
+    from urllib.error import HTTPError
+
+    http_error = HTTPError(
+        url=main.CISA_KEV_URL,
+        code=503,
+        msg="Service Unavailable",
+        hdrs=None,
+        fp=None
+    )
+
+    with patch(
+        "main.urllib.request.urlopen",
+        side_effect=http_error
+    ):
+
+        with pytest.raises(
+            RuntimeError,
+            match="CISA catalog returned HTTP status 503."
+        ):
+            main.fetch_kev_catalog()
+
+def test_cisa_invalid_json_is_handled():
+
+    import main
+    from unittest.mock import patch
+
+    class FakeResponse:
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *args):
+            return False
+
+        def read(self):
+            return b"{invalid json response"
+
+    with patch(
+        "main.urllib.request.urlopen",
+        return_value=FakeResponse()
+    ):
+
+        with pytest.raises(
+            ValueError,
+            match="CISA returned an invalid JSON response."
+        ):
+            main.fetch_kev_catalog()            

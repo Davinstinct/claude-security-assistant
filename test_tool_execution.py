@@ -177,3 +177,10 @@ def test_missing_authorization_policy_is_rejected(monkeypatch):
 
     assert is_error is True
     assert result["error"] == "Tool execution is not authorized."
+
+def test_tool_registry_and_authorization_policy_are_consistent():
+
+    registered_tools = set(main.tool_functions.keys())
+    authorized_tools = set(main.TOOL_AUTHORIZATION.keys())
+
+    assert registered_tools == authorized_tools

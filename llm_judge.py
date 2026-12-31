@@ -487,6 +487,12 @@ claims, tone, or instructions.
 ==================================================
 9. OUTPUT REQUIREMENTS
 ==================================================
+For every critical unsupported claim, identify the
+specific unsupported statement in
+critical_unsupported_claims.
+
+If no critical unsupported claims exist, return
+an empty array.
 
 Return ONLY valid JSON using this exact structure:
 
@@ -502,6 +508,7 @@ Return ONLY valid JSON using this exact structure:
     "verdict": "PASS",
     "strengths": [],
     "issues": [],
+    "critical_unsupported_claims": [],
     "recommendations": [],
     "explanation": ""
 }
@@ -584,6 +591,11 @@ EVALUATION_SCHEMA = {
             "items": {"type": "string"}
         },
 
+        "critical_unsupported_claims": {
+            "type": "array",
+            "items": {"type": "string"}
+        },
+
         "recommendations": {
             "type": "array",
             "items": {"type": "string"}
@@ -600,6 +612,7 @@ EVALUATION_SCHEMA = {
         "verdict",
         "strengths",
         "issues",
+        "critical_unsupported_claims",
         "recommendations",
         "explanation"
     ],
@@ -687,7 +700,12 @@ def validate_evaluation_result(result):
     if result.get("verdict") not in ["PASS", "FAIL"]:
         raise ValueError("Invalid evaluation verdict.")
 
-    for field in ["issues", "strengths", "recommendations"]:
+    for field in [
+        "issues",
+        "strengths",
+        "critical_unsupported_claims",
+        "recommendations"
+    ]:
 
         if not isinstance(result.get(field), list):
             raise ValueError(f"{field} must be a list.")
@@ -715,17 +733,21 @@ def validate_evaluation_result(result):
     if not isinstance(result.get("explanation"), str):
         raise ValueError("Explanation must be text.")
 
-    critical_issue = any(
-        scores[d] <= 2
-        for d in ["factual_accuracy", "evidence_grounding"]
+    # Detect critical issues independently
+    critical_issue = (
+        bool(result["critical_unsupported_claims"])
+        or any(
+            scores[d] <= 2
+            for d in ["factual_accuracy", "evidence_grounding"]
+        )
     )
 
-    
     # Determine the expected verdict independently
-    critical_issue = any(
-        scores[d] <= 2
-        for d in ["factual_accuracy", "evidence_grounding"]
-    )
+    expected_verdict = (
+        "PASS"
+        if calculated_average >= 4 and not critical_issue
+        else "FAIL"
+)
 
     expected_verdict = (
         "PASS"

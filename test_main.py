@@ -313,6 +313,7 @@ def test_valid_evaluation():
         "verdict": "PASS",
         "strengths": ["Evidence is accurately represented."],
         "issues": [],
+        "critical_unsupported_claims": [],
         "recommendations": ["Continue monitoring."],
         "explanation": "The report meets the evaluation criteria."
     }
@@ -339,6 +340,7 @@ def test_critical_score_forces_failure():
         "verdict": "PASS",
         "strengths": [],
         "issues": ["Critical factual inaccuracies."],
+        "critical_unsupported_claims": [],
         "recommendations": ["Correct the findings."],
         "explanation": "Critical factual inaccuracies were identified."
     }
@@ -528,3 +530,14 @@ def test_cisa_normalizes_lowercase_cve(monkeypatch):
 
     assert result["cve_id"] == "CVE-2021-44228"
     assert result["found_in_kev"] is False
+
+def test_cisa_rejects_non_dictionary_catalog(monkeypatch):
+
+    monkeypatch.setattr(
+        main,
+        "fetch_kev_catalog",
+        lambda: ["unexpected", "response"]
+    )
+
+    with pytest.raises(ValueError, match="Unexpected CISA catalog format"):
+        main.check_cisa_kev("CVE-2021-44228")
